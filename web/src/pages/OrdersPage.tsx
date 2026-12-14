@@ -6,6 +6,7 @@ import { useOrder } from '../store/OrderContext';
 import type { Order } from '../types/order';
 import { menuSizeLabels } from '../types/menu';
 import { MenuImage } from '../components/menu/MenuImage';
+import { linePrice } from '../services/pricing';
 
 export function OrdersPage() {
   const { orderHistory, deleteOrder } = useOrder();
@@ -83,7 +84,7 @@ export function OrdersPage() {
                         </div>
                         <span className="text-[13px] text-[#665e57]">{line.quantity}개</span>
                         <strong className="min-w-[55px] text-right font-serifbrand text-[15px] font-normal">
-                          {(line.item.price * line.quantity).toLocaleString('ko-KR')}
+                          {linePrice(line).toLocaleString('ko-KR')}
                         </strong>
                       </div>
                     ))}

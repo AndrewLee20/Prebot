@@ -1,6 +1,7 @@
 import type { CartLine } from '../../types/cart';
 import { menuSizeLabels } from '../../types/menu';
 import { MenuImage } from '../menu/MenuImage';
+import { linePrice } from '../../services/pricing';
 
 interface CartItemProps {
   line: CartLine;
@@ -39,7 +40,7 @@ export function CartItem({ line, onIncrement, onDecrement, onRemove }: CartItemP
             <span className="w-5 text-center font-serifbrand text-[18px]">{line.quantity}</span>
             <button type="button" onClick={onIncrement} className="prebot-squish grid h-9 w-9 place-items-center rounded-full bg-[#f1e9e1] text-[21px]">+</button>
           </div>
-          <strong className="font-serifbrand text-[18px] font-normal">{(line.item.price * line.quantity).toLocaleString('ko-KR')}</strong>
+          <strong className="font-serifbrand text-[18px] font-normal">{linePrice(line).toLocaleString('ko-KR')}</strong>
         </div>
       </div>
     </article>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { menuSizeLabels, type MenuItem, type MenuSelection, type MenuSize, type Temperature } from '../../types/menu';
 import { OptionPill } from './OptionPill';
 import { useAnimatedPresence } from '../../hooks/useAnimatedPresence';
+import { unitPrice } from '../../services/pricing';
 
 interface MenuOptionModalProps {
   item: MenuItem | null;
@@ -28,7 +29,7 @@ export function MenuOptionModal({ item: selectedItem, onClose, onSubmit }: MenuO
   if (!item) return null;
 
   const isDrink = item.category !== 'food';
-  const displayPrice = item.price + (item.sizes.length > 1 && size === 'Venti' ? 1000 : 0);
+  const displayPrice = unitPrice(item, size);
 
   const submit = () => {
     const selection: MenuSelection = {

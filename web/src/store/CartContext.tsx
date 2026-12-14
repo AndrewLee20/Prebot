@@ -3,6 +3,7 @@ import { menuItems } from '../data/menu';
 import type { MenuSelection } from '../types/menu';
 import type { CartLine } from '../types/cart';
 import { removeAddedQuantity } from '../services/cartUndo';
+import { cartPrice } from '../services/pricing';
 
 const CART_KEY = 'prebot_cart';
 
@@ -77,7 +78,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<CartContextValue>(() => ({
     items,
-    totalPrice: items.reduce((sum, line) => sum + line.item.price * line.quantity, 0),
+    totalPrice: cartPrice(items),
     totalQuantity: items.reduce((sum, line) => sum + line.quantity, 0),
     addItem,
     increment,
