@@ -33,6 +33,7 @@ SAMPLE_STATE = ROOT / "data" / "robot_state.json"
 STATE_PATH = RUNTIME / "worker_state.json"
 ENV_PATH = RUNTIME / "robot_state.json"
 SUPPORTED_SIZES = {"S", "Tall", "Venti"}
+CLOSED_STATES = {"completed", "failed", "needs_review"}
 
 
 def now_iso() -> str:
@@ -53,14 +54,22 @@ class ApiClient:
         }
 
     def post(self, path: str, body: dict, *, allow_204=False):
-        last_error = None
         encoded = json.dumps(body, ensure_ascii=False, separators=(",", ":"))
+        return self._send(lambda: self.session.post(
+            f"{self.base_url}{path}", headers=self.headers,
+            data=encoded, timeout=(5, 25),
+        ), allow_204=allow_204)
+
+    def get(self, path: str):
+        return self._send(lambda: self.session.get(
+            f"{self.base_url}{path}", headers=self.headers, timeout=(5, 25),
+        ))
+
+    def _send(self, request, *, allow_204=False):
+        last_error = None
         for attempt in range(5):
             try:
-                response = self.session.post(
-                    f"{self.base_url}{path}", headers=self.headers,
-                    data=encoded, timeout=(5, 25),
-                )
+                response = request()
                 if allow_204 and response.status_code == 204:
                     return None
                 if response.status_code >= 500:
@@ -270,13 +279,24 @@ class SimulationWorker:
         temporary.write_text(self.environment.model_dump_json(indent=2), encoding="utf-8")
         temporary.replace(self.env_path)
 
+    def _closed_state(self, run_id: str):
+        """Return the server's final state for a run, or None while it is still open."""
+        state = self.api.get(f"/api/v1/device/jobs/{run_id}")["state"]
+        return state if state in CLOSED_STATES else None
+
     def run_once(self):
         if self.local.get("active_job"):
             active = self.local["active_job"]
             recovery_job = {"runId": active["runId"]}
-            if self.local.get("pending_event"):
+            # A closed run rejects further events, so only the local record is left to clear.
+            closed = self._closed_state(active["runId"])
+            if closed is None and self.local.get("pending_event"):
                 pending = self.local["pending_event"]
                 self._event(recovery_job, pending["event_type"], pending["payload"])
+                closed = self._closed_state(active["runId"])
+            if closed:
+                self._finish()
+                return closed
             self._blocking_warning(recovery_job, "UNCERTAIN_EXECUTION", "실행 결과가 불명확해 자동 재실행을 중단했습니다. 직원 확인이 필요합니다.")
             self._finish()
             return "needs_review"

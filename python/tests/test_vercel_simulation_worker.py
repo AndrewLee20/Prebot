@@ -33,6 +33,50 @@ class FakeApi:
         self.events.append((path, body.copy()))
         return {"state": "accepted"}
 
+    def get(self, path):
+        return {"state": "running"}
+
+
+def http_error(status):
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status}", response=response)
+
+
+class FakeServer:
+    """One run with the same event rules as the device API (events.ts)."""
+
+    ALLOWED = {
+        "received": {"claimed"}, "started": {"received"}, "completed": {"running"},
+        "failed": {"claimed", "received", "running"}, "progress": {"running"},
+        "warning": {"claimed", "received", "running"},
+    }
+
+    def __init__(self, state, accepted_event_ids=()):
+        self.state = state
+        self.accepted = set(accepted_event_ids)
+        self.sent = []
+
+    def get(self, path):
+        if self.state is None:
+            raise http_error(404)
+        return {"state": self.state}
+
+    def post(self, path, body):
+        if self.state is None:
+            raise http_error(404)
+        if body["event_id"] in self.accepted:
+            return {"state": self.state, "duplicate": True}
+        kind = body["event_type"]
+        if self.state not in self.ALLOWED[kind]:
+            raise http_error(409)
+        self.accepted.add(body["event_id"])
+        self.sent.append(kind)
+        self.state = {"received": "received", "started": "running", "completed": "completed", "failed": "failed"}.get(kind, self.state)
+        if kind == "warning" and body["payload"].get("blocking"):
+            self.state = "needs_review"
+        return {"state": self.state}
+
 
 class WorkerTests(unittest.TestCase):
     def make_worker(self, executor=None, stock=None, safe=True):
@@ -163,6 +207,61 @@ class WorkerTests(unittest.TestCase):
         warning = next(p for _, p in api.events if p["event_type"] == "warning")
         self.assertEqual(warning["payload"]["code"], "UNCERTAIN_EXECUTION")
         self.assertIsNone(worker.local["active_job"])
+
+    def restart(self, server, pending=None):
+        worker, _ = self.make_worker()
+        worker.api = server
+        worker.local = {
+            "claim_request_id": str(uuid4()),
+            "active_job": {"runId": "run-1", "orderUid": str(uuid4()), "state": "running"},
+            "pending_event": pending,
+        }
+        worker._save()
+        return worker
+
+    def pending(self, event_type, payload=None):
+        return {"event_id": str(uuid4()), "event_type": event_type,
+                "reported_at": "2026-12-14T00:00:00.000Z", "payload": payload or {}}
+
+    def assert_cleared(self, worker):
+        saved = json.loads(worker.state_path.read_text())
+        self.assertEqual(saved, {"claim_request_id": None, "active_job": None, "pending_event": None})
+
+    def test_restart_clears_local_job_when_server_already_completed(self):
+        server = FakeServer("completed")
+        worker = self.restart(server)
+        self.assertEqual(worker.run_once(), "completed")
+        self.assertEqual(server.sent, [])
+        self.assert_cleared(worker)
+
+    def test_restart_after_lost_completed_reply_clears_without_new_events(self):
+        pending = self.pending("completed")
+        server = FakeServer("completed", [pending["event_id"]])
+        worker = self.restart(server, pending)
+        self.assertEqual(worker.run_once(), "completed")
+        self.assertEqual(server.sent, [])
+        self.assert_cleared(worker)
+
+    def test_restart_delivers_unsent_completed_and_does_not_hold_it(self):
+        server = FakeServer("running")
+        worker = self.restart(server, self.pending("completed"))
+        self.assertEqual(worker.run_once(), "completed")
+        self.assertEqual(server.sent, ["completed"])
+        self.assert_cleared(worker)
+
+    def test_restart_after_accepted_hold_clears_local_job(self):
+        server = FakeServer("needs_review")
+        worker = self.restart(server)
+        self.assertEqual(worker.run_once(), "needs_review")
+        self.assertEqual(server.sent, [])
+        self.assert_cleared(worker)
+
+    def test_restart_keeps_local_job_when_server_does_not_know_the_run(self):
+        server = FakeServer(None)
+        worker = self.restart(server)
+        with self.assertRaises(requests.HTTPError):
+            worker.run_once()
+        self.assertIsNotNone(json.loads(worker.state_path.read_text())["active_job"])
 
 
 if __name__ == "__main__":
