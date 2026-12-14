@@ -148,7 +148,7 @@ FIFO 복원은 `action: "fifo_restore"`를 보냅니다. 신규 주문, 관리�
 
 ### 6. Python 시뮬레이션
 
-Python worker는 `cup` 규격 `S`·`Tall`·`Venti`와 `straw`만 시뮬레이션합니다. 뚜껑·포크·물티슈 및 지원하지 않는 컵 규격은 주문 JSON에 보존하고 로봇 작업에서 제외합니다. 지원 작업이 없는 주문은 `completed`에 `no_robot_work: true`, `simulation_executed: false`를 담습니다. 시뮬레이션 진행에는 `simulation_executed: true`, 실제 로봇 진행에는 `robot_executed: true`를 사용합니다. 전송 테스트는 로봇 준비 완료로 표시하지 않습니다.
+Python worker는 `cup` 규격 `S`·`Tall`·`Venti`만 시뮬레이션합니다. 빨대·뚜껑·포크·물티슈 및 지원하지 않는 컵 규격은 주문 JSON에 보존하고 로봇 작업에서 제외합니다. 지원 작업이 없는 주문은 `completed`에 `no_robot_work: true`, `simulation_executed: false`를 담습니다. 시뮬레이션 진행에는 `simulation_executed: true`, 실제 로봇 진행에는 `robot_executed: true`를 사용합니다. 전송 테스트는 로봇 준비 완료로 표시하지 않습니다.
 
 ## 응답 및 오류
 

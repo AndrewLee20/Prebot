@@ -145,7 +145,8 @@ class SimulationWorker:
                 warnings.append(f"지원하지 않는 컵 규격({supply.size})은 시뮬레이션에서 제외했습니다.")
                 ignored_supplies.append({"item": supply.item, "size": supply.size, "quantity": supply.quantity})
                 continue
-            if supply.item not in {"cup", "straw"}:
+            # 빨대 등 컵 이외의 물품은 직원이 챙긴다.
+            if supply.item != "cup":
                 ignored_supplies.append({"item": supply.item, "size": supply.size, "quantity": supply.quantity})
                 continue
             supported_supplies.append(supply)
@@ -196,7 +197,7 @@ class SimulationWorker:
                 self.robot.state.current_task_id = task.task_id
                 self.robot.state.current_order_uid = str(order.orderUid)
                 self._event(job, "progress", {
-                    "step_id": task.item, "step_label": f"{task.size + ' ' if task.size else ''}{'컵' if task.item == 'cup' else '빨대'} 준비",
+                    "step_id": task.item, "step_label": f"{task.size + ' ' if task.size else ''}컵 준비",
                     "state": "in_progress", "progress": round((index - 0.5) / total * 100), "simulation_executed": True,
                 })
                 if self.simulation_time_scale:
@@ -210,7 +211,7 @@ class SimulationWorker:
                     self.robot.state.current_task_id = None
                     self.robot.state.current_order_uid = None
                     self._event(job, "progress", {
-                        "step_id": task.item, "step_label": f"{task.size + ' ' if task.size else ''}{'컵' if task.item == 'cup' else '빨대'} 준비",
+                        "step_id": task.item, "step_label": f"{task.size + ' ' if task.size else ''}컵 준비",
                         "state": "completed", "progress": round(index / total * 100), "simulation_executed": True,
                     })
                     break

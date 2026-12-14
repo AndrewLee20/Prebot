@@ -12,7 +12,13 @@ const bundle = buildSync({
 });
 const compiled = { exports: {} };
 new Function('module', 'exports', bundle.outputFiles[0].text)(compiled, compiled.exports);
-const { countBoardStatuses, statusOf } = compiled.exports;
+const { countBoardStatuses, robotSupplies, statusOf } = compiled.exports;
+
+test('로봇 작업 단계에는 지원 규격의 컵만 들어간다', () => {
+  const supplies = [{ item: 'cup', size: 'Tall', quantity: 1 }, { item: 'cup', size: 'BASIC', quantity: 1 }, { item: 'straw', quantity: 1 }];
+  assert.deepEqual(robotSupplies({ executionMode: 'simulation', payload: { supplies } }), [supplies[0]]);
+  assert.deepEqual(robotSupplies({ executionMode: 'transport_test', payload: { supplies } }), []);
+});
 
 function order(status, executionMode, events = []) {
   return { status, executionMode, runId: status === 'queued' ? null : 'run-id', events };

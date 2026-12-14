@@ -60,8 +60,9 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any(p["event_type"] == "progress" and p["payload"].get("simulation_executed") for p in payloads))
         self.assertTrue(any(p["event_type"] == "completed" and p["payload"].get("simulation_executed") for p in payloads))
         progress = [p for _, p in api.events if p["event_type"] == "progress"]
-        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "in_progress"), 2)
-        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "completed"), 2)
+        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "in_progress"), 1)
+        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "completed"), 1)
+        self.assertEqual({p["payload"]["step_id"] for p in progress}, {"cup"})
 
     def test_unsupported_cup_and_non_robot_supplies_are_reported_but_ignored(self):
         worker, api = self.make_worker()
@@ -70,6 +71,14 @@ class WorkerTests(unittest.TestCase):
         warnings = [p for _, p in api.events if p["event_type"] == "warning"]
         self.assertEqual(len(warnings), 1)
         self.assertFalse([p for _, p in api.events if p["event_type"] == "progress"])
+
+    def test_straw_is_left_for_staff_and_never_holds_an_order(self):
+        worker, api = self.make_worker(stock=1)
+        worker.inventory.stock["straw"] = 0
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}, {"item": "straw", "quantity": 1}])
+        self.assertEqual(worker.process(self.job(order)), "completed")
+        completed = next(p for _, p in api.events if p["event_type"] == "completed")
+        self.assertIn({"item": "straw", "size": None, "quantity": 1}, completed["payload"]["ignored_supplies"])
 
     def test_inventory_shortage_holds_order_without_simulation(self):
         worker, api = self.make_worker(stock=0)

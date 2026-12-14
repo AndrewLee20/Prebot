@@ -24,3 +24,9 @@ export function countBoardStatuses(orders: AdminOrder[]) {
     problem: orders.filter((order, index) => statuses[index] === 'problem' || order.events.some((event) => event.eventType === 'warning')).length,
   };
 }
+
+/** 로봇(또는 시뮬레이터)이 작업하는 물품. 지원 규격의 컵만이고 빨대 등은 직원이 챙긴다. */
+export function robotSupplies(order: AdminOrder) {
+  if (order.executionMode !== 'simulation' && order.executionMode !== 'robot') return [];
+  return order.payload.supplies.filter((item) => item.item === 'cup' && ['S', 'Tall', 'Venti'].includes(item.size ?? ''));
+}

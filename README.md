@@ -8,7 +8,7 @@
 - `python/`: 기존 주문 파서·재고·안전·규칙 복구·`SimulatedRobotExecutor` 및 새 장치 API 실행기
 - `web/api/migrations/005_human_centered_queue.sql`: 기존 주문 테이블을 확장하는 대기열 버전, 순서, 감사 로그 마이그레이션
 
-주문 JSON `schemaVersion: 1`, `orderUid` 식별자, 주문 접수 API의 `Idempotency-Key: orderUid` 계약을 유지합니다. `orderId`는 서버가 발급하고 접수 응답에서 화면이 갱신합니다. 주문의 전체 `supplies`는 저장하며 Python 실행기는 `cup`의 `S`·`Tall`·`Venti`와 `straw`만 시뮬레이션 대상으로 삼습니다. 뚜껑·포크·물티슈와 지원하지 않는 컵 규격은 주문에서 제거하지 않고 시뮬레이션에서 제외하거나 경고로 남깁니다.
+주문 JSON `schemaVersion: 1`, `orderUid` 식별자, 주문 접수 API의 `Idempotency-Key: orderUid` 계약을 유지합니다. `orderId`는 서버가 발급하고 접수 응답에서 화면이 갱신합니다. 주문의 전체 `supplies`는 저장하며 Python 실행기는 `cup`의 `S`·`Tall`·`Venti`만 시뮬레이션 대상으로 삼습니다. 빨대·뚜껑·포크·물티슈와 지원하지 않는 컵 규격은 주문에서 제거하지 않고 시뮬레이션에서 제외하거나 경고로 남깁니다.
 
 ## 실행 환경
 

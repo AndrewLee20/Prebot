@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AdminAuthError, fetchAdminSnapshot } from '../services/adminApi';
-import { countBoardStatuses, statusOf, type BoardStatus } from '../services/adminBoardStatus';
+import { countBoardStatuses, robotSupplies, statusOf, type BoardStatus } from '../services/adminBoardStatus';
 import { orderFlowOf } from '../services/orderFlow';
 import { OrderFlowSteps } from '../components/order/OrderFlowSteps';
 import { menuItems } from '../data/menu';
@@ -39,13 +39,10 @@ function statusLabel(order: AdminOrder) {
 }
 
 function stepRows(order: AdminOrder) {
-  const supplies = order.executionMode === 'simulation' || order.executionMode === 'robot'
-    ? order.payload.supplies.filter((item) => item.item === 'straw' || (item.item === 'cup' && ['S', 'Tall', 'Venti'].includes(item.size ?? '')))
-    : [];
+  const supplies = robotSupplies(order);
   const rows = [
     { id: 'received', label: '주문 수신', description: order.events.some((event) => event.eventType === 'received') ? 'Jetson 수신 확인' : order.runId ? 'Jetson 응답 대기' : '작업 할당 대기' },
-    ...(supplies.some((item) => item.item === 'cup') ? [{ id: 'cup', label: '컵 준비', description: `${supplies.filter((item) => item.item === 'cup').reduce((sum, item) => sum + item.quantity, 0)}개` }] : []),
-    ...(supplies.some((item) => item.item === 'straw') ? [{ id: 'straw', label: '빨대 준비', description: `${supplies.filter((item) => item.item === 'straw').reduce((sum, item) => sum + item.quantity, 0)}개` }] : []),
+    ...(supplies.length ? [{ id: 'cup', label: '컵 준비', description: `${supplies.reduce((sum, item) => sum + item.quantity, 0)}개` }] : []),
     { id: 'handoff', label: '픽업존 이송', description: '주문 전달' },
   ];
   const completion = [...order.events].reverse().find((event) => event.eventType === 'completed');
@@ -58,7 +55,7 @@ function stepRows(order: AdminOrder) {
       { id: 'received', label: '주문 수신', description: '시뮬레이션 실행기가 주문을 받았습니다.', state: '완료' },
       ...(issue ? [{ id: 'issue', label: issue.payload.blocking === true || issue.eventType === 'failed' ? '보류 사유' : '작업 안내', description: typeof issue.payload.message === 'string' ? issue.payload.message : '확인이 필요한 작업 안내입니다.', state: issue.payload.blocking === true || issue.eventType === 'failed' ? '확인 필요' : '안내' }] : []),
       ...(ignored.length ? [{ id: 'unsupported', label: '시뮬레이션 제외 품목', description: ignored.map((item) => `${item.item}${item.size ? ` ${item.size}` : ''} ${item.quantity}`).join(' · '), state: '제외' }] : []),
-      { id: 'no_robot_work', label: '로봇 작업 없음', description: '지원되는 컵 또는 빨대가 없습니다.', state: '완료' },
+      { id: 'no_robot_work', label: '로봇 작업 없음', description: '지원되는 컵이 없습니다.', state: '완료' },
     ];
   }
   if (ignored.length) rows.splice(rows.length - 1, 0, {
