@@ -1,0 +1,79 @@
+
+# ==============================
+# Python Virtual Environment
+# ==============================
+.venv/
+venv/
+env/
+
+# ==============================
+# Environment Variables / API Keys
+# ==============================
+.env
+.env.*
+!.env.example
+SECRET.md
+
+# ==============================
+# Python Cache
+# ==============================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ==============================
+# Test / Development Cache
+# ==============================
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# macOS
+# ==============================
+.DS_Store
+
+# ==============================
+# IDE Settings
+# ==============================
+.vscode/
+.idea/
+
+# ==============================
+# MLflow
+# ==============================
+mlflow.db
+mlflow.db-*
+mlruns/
+mlartifacts/
+
+# ==============================
+# Generated Task / Planning Results
+# ==============================
+# `data/tasks.json` is retained as a checked-in research sample input.
+data/strategy_results.json
+data/llm_results.json
+data/inventory_scheduler_results.json
+
+# ==============================
+# Generated Execution Results
+# ==============================
+data/execution_results_*.json
+data/recovery_results_*.json
+data/dynamic_results_*.json
+data/runtime_results_*.json
+
+# ==============================
+# Benchmark Results
+# ==============================
+data/benchmarks/
+
+# ==============================
+# Log Files
+# ==============================
+logs/
+*.log
+runtime/

@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "orderUid": "9c2f0547-5de0-43fb-9952-291798a1cfba",
+  "orderId": 1,
+  "orderDate": "2026-11-30",
+  "orderTime": "16:30:00",
+  "orderType": "takeout",
+  "supplies": [
+    {
+      "item": "cup",
+      "size": "Venti",
+      "quantity": 2
+    },
+    {
+      "item": "lid",
+      "size": "Venti",
+      "quantity": 2
+    },
+    {
+      "item": "straw",
+      "quantity": 3
+    },
+    {
+      "item": "wet_tissue",
+      "quantity": 4
+    },
+    {
+      "item": "cup",
+      "size": "Tall",
+      "quantity": 1
+    },
+    {
+      "item": "lid",
+      "size": "Tall",
+      "quantity": 1
+    },
+    {
+      "item": "fork",
+      "quantity": 1
+    }
+  ],
+  "items": [
+    {
+      "menu": "Americano",
+      "temperature": "ICE",
+      "size": "Venti",
+      "quantity": 2
+    },
+    {
+      "menu": "Café Latte",
+      "temperature": "HOT",
+      "size": "Tall",
+      "quantity": 1
+    },
+    {
+      "menu": "Cheesecake",
+      "temperature": "ICE",
+      "size": "S",
+      "quantity": 1
+    }
+  ]
+}

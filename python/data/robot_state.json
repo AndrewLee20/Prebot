@@ -1,0 +1,26 @@
+
+{
+  "robot": {
+    "robot_id": "prebot_001",
+    "status": "idle",
+    "workspace_safe": true,
+    "emergency_stop": false,
+    "current_task_id": null,
+    "current_order_uid": null,
+    "available_trays": [
+      "tray_001",
+      "tray_002",
+      "tray_003",
+      "tray_004"
+    ],
+    "simulation_mode": true
+  },
+  "inventory": {
+    "stock": {
+      "cup_S": 10,
+      "cup_Tall": 20,
+      "cup_Venti": 15,
+      "straw": 30
+    }
+  }
+}

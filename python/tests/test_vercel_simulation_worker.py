@@ -1,0 +1,160 @@
+import json
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+from uuid import uuid4
+
+import requests
+
+from integration.worker import ApiClient, SimulationWorker
+from executor.simulated_executor import SimulatedRobotExecutor
+
+
+def sample_order(supplies):
+    uid = str(uuid4())
+    return {
+        "schemaVersion": 1, "orderUid": uid, "orderId": 17,
+        "orderDate": "2026-12-04", "orderTime": "12:00:00", "orderType": "takeout",
+        "supplies": supplies,
+        "items": [{"menu": "Americano", "temperature": "ICE", "size": "Tall", "quantity": 1}],
+    }
+
+
+class FakeApi:
+    def __init__(self):
+        self.events = []
+        self.fail_once = False
+
+    def post(self, path, body):
+        if self.fail_once:
+            self.fail_once = False
+            raise OSError("simulated connection drop")
+        self.events.append((path, body.copy()))
+        return {"state": "accepted"}
+
+
+class WorkerTests(unittest.TestCase):
+    def make_worker(self, executor=None, stock=None, safe=True):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        env = json.loads((Path(__file__).resolve().parents[1] / "data/robot_state.json").read_text())
+        env["robot"]["workspace_safe"] = safe
+        if stock is not None:
+            env["inventory"]["stock"] = {"cup_S": stock, "cup_Tall": stock, "cup_Venti": stock, "straw": stock}
+        env_file = root / "environment.json"
+        env_file.write_text(json.dumps(env))
+        api = FakeApi()
+        worker = SimulationWorker(api, root / "worker.json", env_file, executor=executor)
+        return worker, api
+
+    def job(self, order):
+        return {"runId": str(uuid4()), "orderUid": order["orderUid"], "order": order}
+
+    def test_supported_supplies_complete_as_simulation(self):
+        worker, api = self.make_worker()
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}, {"item": "straw", "quantity": 1}, {"item": "lid", "size": "Tall", "quantity": 1}])
+        self.assertEqual(worker.process(self.job(order)), "completed")
+        payloads = [entry[1] for entry in api.events]
+        self.assertTrue(any(p["event_type"] == "progress" and p["payload"].get("simulation_executed") for p in payloads))
+        self.assertTrue(any(p["event_type"] == "completed" and p["payload"].get("simulation_executed") for p in payloads))
+        progress = [p for _, p in api.events if p["event_type"] == "progress"]
+        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "in_progress"), 2)
+        self.assertEqual(sum(1 for p in progress if p["payload"]["state"] == "completed"), 2)
+
+    def test_unsupported_cup_and_non_robot_supplies_are_reported_but_ignored(self):
+        worker, api = self.make_worker()
+        order = sample_order([{"item": "cup", "size": "BASIC", "quantity": 1}, {"item": "fork", "quantity": 1}])
+        self.assertEqual(worker.process(self.job(order)), "completed_no_robot_work")
+        warnings = [p for _, p in api.events if p["event_type"] == "warning"]
+        self.assertEqual(len(warnings), 1)
+        self.assertFalse([p for _, p in api.events if p["event_type"] == "progress"])
+
+    def test_inventory_shortage_holds_order_without_simulation(self):
+        worker, api = self.make_worker(stock=0)
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}])
+        self.assertEqual(worker.process(self.job(order)), "needs_review")
+        warning = next(p for _, p in api.events if p["event_type"] == "warning")
+        self.assertTrue(warning["payload"]["blocking"])
+        self.assertEqual(sum(1 for _, p in api.events if p["event_type"] == "progress"), 0)
+
+    def test_unsafe_workspace_stops_before_execution(self):
+        worker, api = self.make_worker(safe=False)
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}])
+        self.assertEqual(worker.process(self.job(order)), "needs_review")
+        warning = next(p for _, p in api.events if p["event_type"] == "warning")
+        self.assertEqual(warning["payload"]["code"], "SAFETY_STOP")
+        self.assertEqual(sum(1 for _, p in api.events if p["event_type"] == "progress"), 0)
+
+    def test_retryable_pick_failure_retries_without_jev(self):
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}])
+        task_id = f"{order['orderUid']}_task001"
+        executor = SimulatedRobotExecutor(failure_scenarios={task_id: [{"failure_type": "pick_failed", "object_consumed": False, "object_reusable": True}]})
+        worker, api = self.make_worker(executor=executor)
+        self.assertEqual(worker.process(self.job(order)), "completed")
+        self.assertEqual(executor.execution_attempts[task_id], 2)
+        self.assertEqual(worker.recovery.__class__.__name__, "RuleBasedRecoveryManager")
+
+    def test_replacement_requires_same_size_stock_and_holds_if_empty(self):
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}])
+        task_id = f"{order['orderUid']}_task001"
+        executor = SimulatedRobotExecutor(failure_scenarios={task_id: [{"failure_type": "object_damaged", "object_consumed": True, "object_reusable": False}]})
+        worker, api = self.make_worker(executor=executor, stock=1)
+        self.assertEqual(worker.process(self.job(order)), "needs_review")
+        self.assertEqual(next(p for _, p in api.events if p["event_type"] == "warning")["payload"]["code"], "EXECUTION_REVIEW")
+
+    def test_same_size_replacement_runs_and_consumes_replacement(self):
+        order = sample_order([{"item": "cup", "size": "Tall", "quantity": 1}])
+        task_id = f"{order['orderUid']}_task001"
+        executor = SimulatedRobotExecutor(failure_scenarios={task_id: [{"failure_type": "object_damaged", "object_consumed": True, "object_reusable": False}]})
+        worker, api = self.make_worker(executor=executor, stock=2)
+        self.assertEqual(worker.process(self.job(order)), "completed")
+        self.assertEqual(worker.inventory.stock["cup_Tall"], 0)
+        self.assertEqual(executor.execution_attempts[task_id], 2)
+
+    def test_claim_network_retry_reuses_same_request_id_and_simulation_mode(self):
+        class Response:
+            status_code = 204
+
+        class Session:
+            def __init__(self):
+                self.calls = []
+
+            def post(self, url, headers, data, timeout):
+                self.calls.append(json.loads(data))
+                if len(self.calls) == 1:
+                    raise requests.ConnectionError("timeout after request send")
+                return Response()
+
+        session = Session()
+        client = ApiClient("https://example.invalid", "token", "bypass", session=session)
+        with patch("integration.worker.time.sleep"):
+            self.assertIsNone(client.claim("claim-id"))
+        self.assertEqual(session.calls, [
+            {"claim_request_id": "claim-id", "execution_mode": "simulation"},
+            {"claim_request_id": "claim-id", "execution_mode": "simulation"},
+        ])
+
+    def test_event_retry_reuses_persisted_event_id_and_payload(self):
+        worker, api = self.make_worker()
+        job = self.job(sample_order([{"item": "cup", "size": "S", "quantity": 1}]))
+        api.fail_once = True
+        with self.assertRaises(OSError):
+            worker._event(job, "received", {"message": "same"})
+        event_id = worker.local["pending_event"]["event_id"]
+        worker._event(job, "received", {"message": "same"})
+        self.assertEqual(api.events[-1][1]["event_id"], event_id)
+
+    def test_uncertain_restart_is_held_instead_of_reexecuted(self):
+        worker, api = self.make_worker()
+        worker.local["active_job"] = {"runId": "run-uncertain", "orderUid": str(uuid4()), "state": "running"}
+        worker._save()
+        self.assertEqual(worker.run_once(), "needs_review")
+        warning = next(p for _, p in api.events if p["event_type"] == "warning")
+        self.assertEqual(warning["payload"]["code"], "UNCERTAIN_EXECUTION")
+        self.assertIsNone(worker.local["active_job"])
+
+
+if __name__ == "__main__":
+    unittest.main()
